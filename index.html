@@ -67,7 +67,7 @@
 
   /* cards */
   .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px;padding-bottom:100px;perspective:1400px}
-  .card{position:relative;border-radius:22px;aspect-ratio:3/4.7;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.8,.2,1);will-change:transform}
+  .card{position:relative;border-radius:22px;aspect-ratio:3/4.7;display:flex;flex-direction:column;justify-content:flex-end;padding-top:76px;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,.8,.2,1);will-change:transform}
   .card .frame{position:absolute;inset:0;border-radius:22px;overflow:hidden;background:var(--bg2);border:1px solid var(--faint);isolation:isolate}
   .card .ph{object-fit:cover;object-position:50% 25%;position:absolute;inset:0;width:100%;height:100%;display:block;transition:transform 1.2s cubic-bezier(.2,.8,.2,1),filter .6s;z-index:0}
   .card:not(.star) .ph{filter:grayscale(1) contrast(1.05) brightness(.82)}
@@ -79,8 +79,9 @@
   .card .head{position:absolute;top:18px;left:20px;right:18px;z-index:3;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
   .card .num{font-family:'Bodoni Moda';font-size:46px;line-height:.8;font-weight:400;color:transparent;-webkit-text-stroke:1px rgba(244,237,228,.7)}
   .card .badge{padding:7px 11px;border-radius:99px;background:rgba(10,8,7,.55);backdrop-filter:blur(8px);border:1px solid var(--faint);color:var(--muted);font-size:9.5px}
-  .card .body{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:0 20px 20px;transform:translateZ(30px)}
+  .card .body{position:relative;z-index:3;padding:0 20px 20px;transform:translateZ(30px)}
   .card h3{font-family:'Bodoni Moda';font-weight:400;font-size:clamp(26px,2.3vw,34px);line-height:.98;letter-spacing:-.02em}
+  .card h3,.card .tag{text-shadow:0 0 2px rgba(10,8,7,.95),0 1px 4px rgba(10,8,7,.9),0 0 14px rgba(10,8,7,.85),0 0 28px rgba(10,8,7,.6)}
   .card .tag{font-family:'Bodoni Moda';font-style:italic;font-size:16px;color:var(--gold);margin-top:8px;line-height:1.25;min-height:2.5em;text-wrap:pretty}
   .card .meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0 18px;padding-top:14px;border-top:1px solid rgba(244,237,228,.14)}
   .card .meta div{font-family:'JetBrains Mono';font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);line-height:1.5}
@@ -166,7 +167,7 @@
   #confetti{position:fixed;inset:0;pointer-events:none;z-index:120}
 
   @media (max-width:1100px){.grid{grid-template-columns:repeat(2,1fr)}.h-row{grid-template-columns:1fr;gap:34px}}
-  @media (max-width:560px){.wrap{padding:0 18px}.grid{gap:14px}.card{aspect-ratio:3/5.4}.card .body{padding:0 14px 14px}.card .meta{grid-template-columns:1fr}.card .head{left:14px;right:12px}.card .num{font-size:34px}.card .badge{display:none}.card .tag{font-size:14px}.vote{font-size:11px;letter-spacing:.12em}.vote .arr{display:none}.stat{padding:0 18px}.stat b{font-size:40px}.top .mono.hide{display:none}}
+  @media (max-width:560px){.wrap{padding:0 18px}.grid{grid-template-columns:minmax(0,1fr);gap:18px;padding-bottom:64px}.card{aspect-ratio:3/4;padding-top:70px}.card .body{padding:0 18px 18px}.card .head{top:16px;left:18px;right:16px}.card .num{font-size:38px}.card h3{font-size:30px}.card .tag{min-height:0}.stat{padding:0 18px}.stat b{font-size:40px}.top .mono.hide{display:none}.foot{flex-direction:column;gap:8px}}
 </style>
 </head>
 <body>
@@ -285,10 +286,35 @@ function kick(b, px, py, power){
   if(now-s.lastQ>1400){ s.lastQ=now; sayQuip(c.x+s.x, c.y+s.y-c.h/2); }
   startAnim();
 }
+/* touch: the button dodges like a boxer — quick sidestep away from the finger, leans and ducks,
+   waits a moment watching you, then sneaks back. Touched again while out: slips past to the other side. */
+function dodge(b, px, py){
+  const s=st.get(b), now=performance.now();
+  if(now-(s.lastDodge||0)<250) return;               // one tap sends pointerdown and touchstart
+  s.lastDodge=now;
+  const c=homeCenter(b), bx=c.x+s.x;
+  const lim=Math.min(170, innerWidth*0.42);           // keeps more than half of the button on screen
+  let side=Math.sign(bx-px) || (Math.random()<.5?-1:1);
+  if(s.dodge && Math.sign(s.x)===side && Math.abs(s.x)>lim*0.6) side=-side;
+  s.dodge={tx:side*lim*(0.85+Math.random()*0.15), ty:(Math.random()-.5)*24, t0:now, hold:now+850};
+  if(now-s.lastQ>1400){ s.lastQ=now; sayQuip(bx, c.y+s.y-c.h/2); }
+  startAnim();
+}
 function step(){
   let moving=false;
   fleers.forEach(b=>{
     const s=st.get(b), c=homeCenter(b);
+    if(s.dodge){
+      const g=s.dodge, now=performance.now(), out=now<g.hold, f=out?0.34:0.075;
+      const ox=s.x;
+      s.x+=((out?g.tx:0)-s.x)*f; s.y+=((out?g.ty:0)-s.y)*f;
+      const v=s.x-ox, k=Math.min(1,(now-g.t0)/260), duck=Math.sin(Math.PI*k);
+      const lean=Math.max(-16,Math.min(16,v*1.1)) + (out&&Math.abs(v)<.5 ? Math.sin(now/70)*2.5 : 0);
+      b.style.transform=`translate(${s.x.toFixed(1)}px,${(s.y+duck*6).toFixed(1)}px) rotate(${lean.toFixed(1)}deg) scale(${(1-duck*0.08).toFixed(3)})`;
+      if(!out && Math.abs(s.x)<.4 && Math.abs(s.y)<.4){ s.dodge=null; s.x=s.y=s.vx=s.vy=0; b.style.transform=''; }
+      else moving=true;
+      return;
+    }
     const bx=c.x+s.x, by=c.y+s.y;
     // closest point of button rect to the mouse
     const qx=Math.max(bx-c.w/2,Math.min(mx,bx+c.w/2)), qy=Math.max(by-c.h/2,Math.min(my,by+c.h/2));
@@ -323,9 +349,17 @@ document.addEventListener('pointermove', e=>{
   startAnim();
 });
 document.addEventListener('pointerleave', ()=>{ mx=my=-9999; });
+document.addEventListener('touchmove', e=>{
+  const t=e.touches[0]; if(!t) return;
+  fleers.forEach(b=>{ const r=b.getBoundingClientRect();
+    const qx=Math.max(r.left,Math.min(t.clientX,r.right)), qy=Math.max(r.top,Math.min(t.clientY,r.bottom));
+    if(Math.hypot(qx-t.clientX,qy-t.clientY)<40) dodge(b, t.clientX, t.clientY); });
+}, {passive:true});
 fleers.forEach(b=>{
   const go = e=>{ e.preventDefault(); e.stopPropagation();
-    const t = e.touches?e.touches[0]:e; kick(b, t.clientX, t.clientY, 22); };
+    const t = e.touches?e.touches[0]:e;
+    if(e.type==='touchstart' || e.pointerType==='touch') dodge(b, t.clientX, t.clientY);
+    else kick(b, t.clientX, t.clientY, 22); };
   b.addEventListener('touchstart', go, {passive:false});
   b.addEventListener('pointerdown', go);
   b.addEventListener('click', e=>{e.preventDefault();e.stopPropagation();});
@@ -359,7 +393,7 @@ document.querySelector('.vote.razvan').addEventListener('click', e=>{
 document.getElementById('again').addEventListener('click', ()=>{
   win.classList.remove('open'); document.body.style.overflow='';
   document.getElementById('votes').textContent='17.120';
-  fleers.forEach(b=>{ const s=st.get(b); s.x=s.y=s.vx=s.vy=0; b.style.transform=''; });
+  fleers.forEach(b=>{ const s=st.get(b); s.x=s.y=s.vx=s.vy=0; s.dodge=null; b.style.transform=''; });
 });
 
 /* ---------- confetti (gold) ---------- */
